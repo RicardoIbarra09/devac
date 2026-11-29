@@ -214,6 +214,15 @@ REBUILD_PHASES = [
 ]
 
 
+def _guard_extra(final):
+    return final.get("t_guard_s", 0.0) + final.get("t_retries_s", 0.0)
+
+
+# tiempo total menos lo que agrega la regla: la reconstruccion con un solo louvain
+def _single_louvain(final):
+    return final["s"] - _guard_extra(final)
+
+
 # reconstruccion completa al final de los cambios (--final-rebuild), total y por fase. en el paper 1
 # es sin auditoria: grafo + louvain (mas reindexar y recalcular Q)
 def fig_d2_reconstruccion(job_dir):
@@ -234,12 +243,17 @@ def fig_d2_reconstruccion(job_dir):
         return [mean(fn(f) for f in points[n]) for n in sizes], [ci95([fn(f) for f in points[n]]) for n in sizes]
 
     fig, ax = plt.subplots(figsize=(7.5, 4.4))
-    ys, err = series(lambda f: f["s"])
+    ys, err = series(_single_louvain)
     ax.errorbar(sizes, ys, yerr=err, color=INK, marker="o", markersize=4, linewidth=1.6, capsize=2.5,
-                label="Reconstruccion completa (grafo + Louvain)")
+                label="Reconstruccion completa, un solo Louvain (grafo + Louvain)")
     for fn, name, color in REBUILD_PHASES:
         ys, _ = series(fn)
         ax.plot(sizes, ys, color=color, marker="o", markersize=3, linewidth=1.1, linestyle="--", label=name)
+    # aparte: lo que agrega la regla de aceptacion (Q de la vigente y de cada intento, mas los reintentos)
+    if any(_guard_extra(f) > 0 for n in sizes for f in points[n]):
+        ys, err = series(_guard_extra)
+        ax.errorbar(sizes, ys, yerr=err, color=INK_SOFT, marker="s", markersize=3, linewidth=1.1, linestyle=":",
+                    capsize=2, label="Extra de la regla de aceptacion")
     ax.set_xscale("log")
     ax.set_yscale("log")
     ax.set_xlabel("Eventos en la red (W4-U)")

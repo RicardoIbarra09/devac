@@ -23,6 +23,14 @@ desde cero. Quedan en `final_rebuild` del resumen, en las columnas `rebuild_*` d
 `fig_d2_reconstruccion`. El build inicial sigue el mismo camino y queda en `initial_build_s`. Con estos
 tiempos D5 estima sus segundos.
 
+La reconstrucción final pasa por la regla de aceptación (ver el README de `paper1_dinamica/`), así que su
+tiempo se separa en dos:
+- `rebuild_single_s`: la reconstrucción con un solo Louvain. Es la que usan la figura y el modelo de costo
+  de D5. Si se quedó la vigente (`rebuild_chosen`), no incluye reindexar.
+- `rebuild_extra_s`: lo que agrega la regla, es decir `rebuild_t_guard_s` (la Q de la vigente y la de cada
+  intento) más `rebuild_t_retries_s` (los reintentos completos). `rebuild_louvain_runs` da las corridas de
+  Louvain. En `fig_d2_reconstruccion` va como una línea aparte.
+
 Cada meta.json guarda `max_rss_mb`, el pico de memoria del proceso, porque el cluster no tiene accounting.
 
 ### Dimensionamiento (medido en local con i7-1165G7, sin auditoría: 30 cambios, una reconstrucción final)

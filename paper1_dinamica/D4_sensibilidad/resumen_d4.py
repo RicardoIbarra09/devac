@@ -11,7 +11,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from datos import RESULTS, ci95, job_dir_from_argv, load_runs, mean, subfolders, write_csv  # noqa: E402
+from datos import (RESULTS, ci95, guard_columns, job_dir_from_argv, load_runs, mean, subfolders,  # noqa: E402
+                   total, warn_mixed_guard, write_csv)
 
 
 def collect(job_dir: Path) -> list:
@@ -29,7 +30,7 @@ def collect(job_dir: Path) -> list:
                     "total_cost_s": s["total_update_s"] + s["total_rebuild_s"],
                     "total_update_s": s["total_update_s"], "total_rebuild_s": s["total_rebuild_s"],
                     # el mismo costo sin depender de la maquina: nodos + aristas de los grafos reconstruidos
-                    "rebuilt_size": s["rebuilt_size"],
+                    "rebuilt_size": s["rebuilt_size"], **guard_columns(s, meta),
                     "node": meta["node"], "commit": meta["commit"], "timing": meta["timing"],
                 })
     return sorted(rows, key=lambda r: (r["dataset"], r["theta"], r["rep"]))
@@ -45,7 +46,9 @@ def main(argv=None) -> int:
     write_csv(out, rows)
 
     print(f"{job_dir} -> {out}  (commit {rows[0]['commit']})")
-    hdr = (f"{'conjunto':<24} {'umbral':>7} {'reps':>4} {'recons':>13} {'Q media':>17} "
+    warn_mixed_guard(rows)
+    hdr = (f"{'conjunto':<24} {'umbral':>7} {'reps':>4} {'recons':>13} {'vigente':>7} {'c/reint':>7} "
+           f"{'reint':>6} {'Q media':>17} "
            f"{'costo s':>15} {'nodos+aristas recons':>21}")
     print(hdr)
     print("-" * len(hdr))
@@ -57,9 +60,11 @@ def main(argv=None) -> int:
         q = [r["mean_q"] for r in group]
         cost = [r["total_cost_s"] for r in group]
         print(f"{dataset:<24} {theta:>7g} {len(group):>4} {mean(rebuilds):>6.1f} ± {ci95(rebuilds):<4.1f} "
-              f"{mean(q):>7.4f} ± {ci95(q):<7.4f} {mean(cost):>7.1f} ± {ci95(cost):<5.1f} "
+              f"{total(group, 'rebuilds_kept_current'):>7} {total(group, 'rebuilds_with_retry'):>7} "
+              f"{total(group, 'retries_total'):>6} {mean(q):>7.4f} ± {ci95(q):<7.4f} {mean(cost):>7.1f} ± {ci95(cost):<5.1f} "
               f"{mean(r['rebuilt_size'] for r in group):>21,.0f}")
-    print("\n± = IC95 entre repeticiones. 'costo s' viene de amd256 (timing_not_reported): para el paper"
+    print("\n'vigente', 'c/reint', 'reint' = regla de aceptacion, sumados entre repeticiones ('-' = antes de la regla)")
+    print("± = IC95 entre repeticiones. 'costo s' viene de amd256 (timing_not_reported): para el paper"
           "\nusa reconstrucciones o nodos+aristas reconstruidos, o multiplica por los tiempos de D2.")
     return 0
 

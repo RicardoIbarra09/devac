@@ -19,7 +19,8 @@ META = re.compile(r"^(?P<config>.+?)(_r(?P<rep>\d+))?_meta\.json$")
 # deben coincidir entre repeticiones para poder juntarlas
 SAME = ("script", "commit", "dirty", "policies_sha256", "timing", "audit")
 SAME_PARAMS = ("policies", "scenario", "changes", "stress_threshold", "similarity_threshold", "audit",
-               "seed", "tag", "networkx_sample", "rebuild_every", "final_rebuild")
+               "seed", "tag", "networkx_sample", "rebuild_every", "final_rebuild",
+               "rebuild_guard", "rebuild_tolerance", "rebuild_retries")
 
 
 def _read(path: Path):
@@ -96,6 +97,37 @@ def job_dir_from_argv(argv: List[str], experiment: str) -> Path:
     return job_dir
 
 
+# parametros de la regla de aceptacion de la reconstruccion, como texto. los meta.json de antes de la
+# regla no traen el campo: ahi siempre se aceptaba el primer louvain
+def guard_label(meta: dict) -> str:
+    guard = meta.get("rebuild_guard")
+    if guard is None:
+        return "sin regla (anterior)"
+    if not guard["rebuild_guard"]:
+        return "sin regla"
+    return f"tol={guard['rebuild_tolerance']:g} reintentos={guard['rebuild_retries']}"
+
+
+# las columnas de la regla que llevan los resumenes de D3, D4 y D5 (None en corridas de antes de la regla)
+GUARD_COLUMNS = ("rebuilds_kept_current", "rebuilds_with_retry", "retries_total", "rebuilds_kept_current_no_bad")
+
+
+def guard_columns(summary: dict, meta: dict) -> dict:
+    return {"rebuild_guard": guard_label(meta), **{k: summary.get(k) for k in GUARD_COLUMNS}}
+
+
+# suma de una columna de la regla entre repeticiones; '-' si son corridas de antes de la regla
+def total(group: List[dict], key: str) -> str:
+    values = [r[key] for r in group if r.get(key) is not None]
+    return str(sum(values)) if values else "-"
+
+
+def warn_mixed_guard(rows: List[dict]) -> None:
+    labels = sorted({r["rebuild_guard"] for r in rows})
+    if len(labels) > 1:
+        print(f"AVISO: este resumen mezcla corridas con distinta regla de aceptacion: {', '.join(labels)}")
+
+
 def write_csv(path: Path, rows: List[dict]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", newline="", encoding="utf-8") as f:
@@ -149,8 +181,10 @@ def cost_model(d2_csv: Path = RESULTS / "d2_escalamiento.csv") -> Optional[dict]
     for r in rows:
         # el build inicial es el mismo camino que una reconstruccion
         rebuild.append((_num(r["initial_nodes"]) + _num(r["initial_edges"]), _num(r["initial_build_s"])))
-        if _num(r.get("rebuild_s")) is not None:
-            rebuild.append((_num(r["rebuild_nodes"]) + _num(r["rebuild_edges"]), _num(r["rebuild_s"])))
+        # con un solo louvain: el extra de la regla de aceptacion va aparte (rebuild_extra_s)
+        single = _num(r.get("rebuild_single_s")) if _num(r.get("rebuild_single_s")) is not None else _num(r.get("rebuild_s"))
+        if single is not None:
+            rebuild.append((_num(r["rebuild_nodes"]) + _num(r["rebuild_edges"]), single))
         if _num(r.get("mean_size")) is not None:
             update.append((_num(r["mean_size"]), _num(r["mean_t_graph_s"]) + _num(r["mean_t_incremental_s"])))
     model = {"rebuild": fit_power(rebuild), "update": fit_power(update), "source": str(d2_csv),

@@ -134,6 +134,7 @@ def main(argv=None) -> int:
         **rd.base_meta(args, started, env),
         "plan_seeds": [seed],
         "louvain_seeds": [seed],
+        "rebuild_guard_totals": rd.guard_totals([s]),
         "result": result,
         "graph_checks": checks,
         "files": [f"{name}.json"],

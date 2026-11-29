@@ -16,8 +16,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from datos import (RESULTS, ci95, cost_model, estimate_cost, latest_job, load_runs, mean,  # noqa: E402
-                   subfolders, write_csv)
+from datos import (RESULTS, ci95, cost_model, estimate_cost, guard_columns, latest_job, load_runs,  # noqa: E402
+                   mean, subfolders, total, warn_mixed_guard, write_csv)
 
 
 def strategy(params: dict):
@@ -56,7 +56,7 @@ def collect(job_dirs, model=None) -> list:
                     "est_rebuild_s": None, "est_update_s": None, "est_cost_s": None,
                     # medido en amd256 (timing_not_reported): no va al paper
                     "total_cost_s": s["total_update_s"] + s["total_rebuild_s"],
-                    "audit": meta.get("audit"),
+                    "audit": meta.get("audit"), **guard_columns(s, meta),
                     "node": meta["node"], "commit": meta["commit"], "timing": meta["timing"],
                 }
                 if model is not None:
@@ -101,6 +101,7 @@ def main(argv=None) -> int:
     write_csv(Path(args.out), rows)
 
     print(f"{', '.join(map(str, job_dirs))} -> {args.out}  (commit {rows[0]['commit']})")
+    warn_mixed_guard(rows)
     if any(r["audit"] is not False for r in rows):
         print("AVISO: hay corridas con auditoria (o sin el campo audit); el paper 1 corre sin ella")
     if model is None:
@@ -113,7 +114,8 @@ def main(argv=None) -> int:
             print("AVISO: el resumen de D2 trae corridas sin TIMING=1")
     for (dataset, scenario), by_strategy in groups(rows).items():
         print(f"\n{dataset}, {scenario}")
-        hdr = (f"  {'estrategia':<16} {'reps':>4} {'recons':>13} {'nodos+aristas recons':>21} {'Q media':>17} "
+        hdr = (f"  {'estrategia':<16} {'reps':>4} {'recons':>13} {'vigente':>7} {'c/reint':>7} {'reint':>6} "
+               f"{'nodos+aristas recons':>21} {'Q media':>17} "
                f"{'Q min':>8} {'s estimados':>15}")
         print(hdr)
         print("  " + "-" * (len(hdr) - 2))
@@ -123,9 +125,13 @@ def main(argv=None) -> int:
             cost = [r["est_cost_s"] for r in group]
             est = f"{mean(cost):>7.1f} ± {ci95(cost):<5.1f}" if model else f"{'-':>15}"
             print(f"  {name:<16} {len(group):>4} {mean(rebuilds):>6.1f} ± {ci95(rebuilds):<4.1f} "
+                  f"{total(group, 'rebuilds_kept_current'):>7} {total(group, 'rebuilds_with_retry'):>7} "
+                  f"{total(group, 'retries_total'):>6} "
                   f"{mean(r['rebuilt_size'] for r in group):>21,.0f} "
                   f"{mean(q):>7.4f} ± {ci95(q):<7.4f} {min(r['min_q'] for r in group):>8.4f} {est}")
-    print("\n± = IC95 entre repeticiones. 'Q min' = la minima en todas las repeticiones."
+    print("\n'vigente', 'c/reint', 'reint' = regla de aceptacion, sumados entre repeticiones: reconstrucciones"
+          "\nque conservaron la particion vigente, con reintento y reintentos ('-' = antes de la regla)")
+    print("± = IC95 entre repeticiones. 'Q min' = la minima en todas las repeticiones."
           "\nCosto: 'recons' y 'nodos+aristas recons' (no dependen de la maquina). 's estimados' es una"
           "\nestimacion (reconstrucciones + cambios con los tiempos de D2 en node422); total_cost_s del csv"
           "\nviene de amd256 (timing_not_reported).")

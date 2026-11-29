@@ -4,6 +4,7 @@
 #   poetry run python paper1_dinamica/run_dynamics.py --scenario mixed --changes 821 --reps 10
 #   python3 paper1_dinamica/run_dynamics.py --scenario mixed --rep 3   (una sola repeticion, p. ej. una tarea de slurm)
 #   python3 paper1_dinamica/run_dynamics.py --scenario mixed --stress-threshold 1e9 --rebuild-every 50   (periodica)
+#   ... --no-rebuild-guard   (sin la regla de aceptacion: siempre se queda el primer louvain, como antes)
 #
 # la repeticion r usa la semilla seed*1000 + r para su secuencia de cambios y para louvain; las dos
 # quedan en el meta.json. sin auditoria por defecto: en el paper 1 una reconstruccion es solo grafo +
@@ -153,17 +154,18 @@ def run_once(policies: List[dict], plan: List[dict], args, louvain_seed: int,
     monitor = ModularityMonitor(
         evaluator, builder, CommunityDetector(seed=louvain_seed),
         threshold=args.stress_threshold, similarity_threshold=args.similarity_threshold,
-        audit_policies=args.audit, verify_modularity=True,
+        audit_policies=args.audit, verify_modularity=True, **guard_kwargs(args),
     )
 
     rebuild_times, rebuild_phases = [], []
+    current = {"change": 0}  # cambio en curso, para saber en cual cayo cada reconstruccion
 
     def timed_rebuild() -> bool:
         t0 = time.perf_counter()
         done = monitor.rebuild_now()
         rebuild_times.append(time.perf_counter() - t0)
         rebuild_phases.append({**monitor.last_rebuild_stats, "nodes": builder.graph.number_of_nodes(),
-                               "edges": builder.graph.number_of_edges()})
+                               "edges": builder.graph.number_of_edges(), "change": current["change"]})
         return done
 
     monitor._trigger_rebuild = timed_rebuild  # en el mismo hilo, si no la corrida no se repite igual
@@ -175,6 +177,7 @@ def run_once(policies: List[dict], plan: List[dict], args, louvain_seed: int,
     with contextlib.redirect_stdout(io.StringIO()):  # el evaluador imprime cada cambio
         timed_rebuild()  # build inicial
         for i, change in enumerate(plan, start=1):
+            current["change"] = i
             monitor.verify_modularity = i in verify
             before = len(monitor.history)
             apply_change(evaluator, change)
@@ -186,7 +189,15 @@ def run_once(policies: List[dict], plan: List[dict], args, louvain_seed: int,
                 timed_rebuild()
             row = dict(monitor.history[-1])
             row["change"] = change["change"]
-            row["rebuilds"] = monitor.get_stats()["rebuilds"] - 1  # sin contar el build inicial
+            stats = monitor.get_stats()
+            row["rebuilds"] = stats["rebuilds"] - 1  # sin contar el build inicial
+            # regla de aceptacion, acumulado hasta este cambio (el build inicial nunca cuenta)
+            row["rebuilds_kept_current"] = stats["rebuilds_kept_current"]
+            row["rebuilds_with_retry"] = stats["rebuilds_with_retry"]
+            row["retries_total"] = stats["retries_total"]
+            # que quedo, si en este cambio hubo reconstruccion: vigente o intento<k>
+            row["rebuild_chosen"] = (rebuild_phases[-1]["chosen"] if rebuild_phases[-1]["change"] == i
+                                     else None)
             row["nodes"] = builder.graph.number_of_nodes()
             row["edges"] = builder.graph.number_of_edges()
             rows.append(row)
@@ -194,6 +205,7 @@ def run_once(policies: List[dict], plan: List[dict], args, louvain_seed: int,
                 after_change(i, row, monitor)
         if getattr(args, "final_rebuild", False):
             # una reconstruccion mas sobre la red ya modificada, solo para medirla (D2); no cuenta en rebuilds
+            current["change"] = None
             timed_rebuild()
             final = {"s": rebuild_times.pop(), **rebuild_phases.pop()}
 
@@ -211,6 +223,31 @@ def run_once(policies: List[dict], plan: List[dict], args, louvain_seed: int,
     }
 
 
+# la regla de aceptacion de la reconstruccion, como la recibe ModularityMonitor
+def guard_kwargs(args) -> dict:
+    return {"rebuild_guard": getattr(args, "rebuild_guard", True),
+            "rebuild_tolerance": getattr(args, "rebuild_tolerance", 0.10),
+            "rebuild_retries": getattr(args, "rebuild_retries", 2)}
+
+
+# lo que dejo la regla en las reconstrucciones (sin el build inicial ni la de --final-rebuild)
+def guard_summary(phases: List[dict]) -> dict:
+    kept = [ph for ph in phases if ph.get("chosen") == "vigente"]
+    return {
+        "rebuilds_kept_current": len(kept),
+        "rebuilds_with_retry": sum(1 for ph in phases if ph.get("retries")),
+        "retries_total": sum(ph.get("retries") or 0 for ph in phases),
+        # se quedo la vigente sin que ningun intento fuera malo: todos dentro de la tolerancia, pero la
+        # vigente con mayor Q
+        "rebuilds_kept_current_no_bad": sum(1 for ph in kept if not ph.get("retries")),
+        "louvain_runs": sum(ph.get("louvain_runs", 1) for ph in phases),
+        "total_t_guard_s": sum(ph.get("t_guard_s", 0.0) for ph in phases),
+        "total_t_retries_s": sum(ph.get("t_retries_s", 0.0) for ph in phases),
+        "rebuild_log": [{key: ph.get(key) for key in ("change", "chosen", "q_current", "q_attempts", "seeds",
+                                                       "attempts", "unassigned_nodes")} for ph in phases],
+    }
+
+
 def _mean(values: List[float]) -> Optional[float]:
     values = [v for v in values if v is not None]
     return statistics.fmean(values) if values else None
@@ -223,6 +260,8 @@ def summarize(run: dict) -> dict:
         "louvain_seed": run["louvain_seed"],
         "changes": len(rows),
         "rebuilds": rows[-1]["rebuilds"] if rows else 0,
+        **guard_summary(run["rebuild_phases"][1:]),
+        "initial_chosen": run["rebuild_phases"][0].get("chosen"),
         "max_stress_q": max((r["stress_q"] for r in rows), default=0.0),
         "mean_q": _mean([r["q_incremental"] for r in rows]),
         "min_q": min((r["q_incremental"] for r in rows), default=None),
@@ -245,7 +284,8 @@ def summarize(run: dict) -> dict:
         "mean_second_pass_s": _mean([ph["t_build_used_s"] + ph["t_louvain_used_s"] for ph in run["rebuild_phases"]]),
         "mean_rebuild_phases_s": {
             key: _mean([ph[key] for ph in run["rebuild_phases"]])
-            for key in ("t_build_s", "t_louvain_s", "t_audit_s", "t_build_used_s", "t_louvain_used_s", "t_index_s", "t_q_s")
+            for key in ("t_build_s", "t_louvain_s", "t_audit_s", "t_build_used_s", "t_louvain_used_s", "t_index_s",
+                        "t_q_s", "t_guard_s", "t_retries_s")
         },
         "excluded_initial": run["rebuild_phases"][0]["excluded"],
         "initial_nodes": run["rebuild_phases"][0]["nodes"],
@@ -256,6 +296,14 @@ def summarize(run: dict) -> dict:
         # --final-rebuild: tiempo, fases y tamano de esa reconstruccion (None sin la opcion)
         "final_rebuild": run.get("final_rebuild"),
     }
+
+
+GUARD_TOTALS = ("rebuilds", "rebuilds_kept_current", "rebuilds_with_retry", "retries_total",
+                "rebuilds_kept_current_no_bad")
+
+
+def guard_totals(summaries: List[dict]) -> dict:
+    return {key: sum(s[key] for s in summaries) for key in GUARD_TOTALS}
 
 
 def _sha256(path: Path) -> str:
@@ -276,6 +324,12 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--final-rebuild", action="store_true",
                     help="al terminar, mide una reconstruccion completa mas (no cuenta en rebuilds)")
     ap.add_argument("--similarity-threshold", type=float, default=0.3)
+    ap.add_argument("--rebuild-tolerance", type=float, default=0.10,
+                    help="regla de aceptacion: se reintenta louvain si su Q queda por debajo de "
+                         "Q_actual - tolerancia * |Q_actual| (la eleccion final es siempre la de mayor Q)")
+    ap.add_argument("--rebuild-retries", type=int, default=2, help="reintentos de louvain como maximo")
+    ap.add_argument("--no-rebuild-guard", dest="rebuild_guard", action="store_false",
+                    help="sin la regla de aceptacion: siempre se acepta el primer louvain (comportamiento anterior)")
     ap.add_argument("--audit", action=argparse.BooleanOptionalAction, default=False,
                     help="auditoria de politicas en cada reconstruccion (y segunda pasada de louvain si "
                          "excluye eventos); el paper 1 corre sin ella")
@@ -301,6 +355,10 @@ def check_args(ap: argparse.ArgumentParser, args) -> None:
         ap.error("--networkx-sample no puede ser negativo")
     if args.rebuild_every is not None and args.rebuild_every < 1:
         ap.error("--rebuild-every debe ser al menos 1")
+    if args.rebuild_tolerance < 0:
+        ap.error("--rebuild-tolerance no puede ser negativa")
+    if args.rebuild_retries < 0:
+        ap.error("--rebuild-retries no puede ser negativo")
 
 
 def load_policies(path: str) -> List[dict]:
@@ -320,6 +378,8 @@ def base_meta(args, started: datetime, env: dict) -> dict:
         "policies_sha256": _sha256(ROOT / args.policies),
         # sin auditoria no hay excluidos ni segunda pasada: la reconstruccion es grafo + louvain
         "audit": args.audit,
+        # regla de aceptacion de la reconstruccion
+        "rebuild_guard": guard_kwargs(args),
         "started_utc": started.isoformat(timespec="seconds"),
         "finished_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         **env,
@@ -359,7 +419,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         files.append(path.name)
         full = f"{s['mean_t_networkx_s'] * 1e3:.2f} ms" if s["mean_t_networkx_s"] is not None else "sin medir"
         diff = f"{s['max_abs_q_diff']:.1e}" if s["max_abs_q_diff"] is not None else "-"
-        print(f"  r{rep:02d}: {s['rebuilds']} reconstrucciones, estrés máx {s['max_stress_q']:.4f}, "
+        print(f"  r{rep:02d}: {s['rebuilds']} reconstrucciones ({s['rebuilds_kept_current']} con la vigente, "
+              f"{s['rebuilds_with_retry']} con reintento), estrés máx {s['max_stress_q']:.4f}, "
               f"Q completa {full}, incremental {s['mean_t_incremental_s'] * 1e6:.1f} us, |dQ| máx {diff}", flush=True)
 
     sample = args.networkx_sample
@@ -371,6 +432,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         **base_meta(args, started, env),
         "plan_seeds": [s["plan_seed"] for s in summaries],
         "louvain_seeds": [s["louvain_seed"] for s in summaries],
+        "rebuild_guard_totals": guard_totals(summaries),
         "networkx_sample": {
             "changes_measured": len(networkx_changes(changes, sample)),
             "note": ("Q completa en todos los cambios" if sample is None or sample >= changes else
@@ -385,6 +447,10 @@ def main(argv: Optional[List[str]] = None) -> int:
             "t_incremental_s": "tiempo de actualizar L_c, D_c y m con los vecinos de los nodos que cambiaron",
             "t_graph_s": "tiempo de actualizar nodos y aristas; lo necesitan la Q completa y la incremental",
             "rebuilds": "reconstrucciones hechas hasta este cambio, inclusive (por estres o periodicas)",
+            "rebuilds_kept_current, rebuilds_with_retry, retries_total": "regla de aceptacion, acumulado hasta "
+                "este cambio: reconstrucciones que conservaron la particion vigente, reconstrucciones con "
+                "reintento de louvain y reintentos en total",
+            "rebuild_chosen": "si en este cambio hubo reconstruccion, que particion quedo: vigente o intento<k>",
             "change": "cambio aplicado: add, update, remove, deactivate o reactivate",
             "nodes, edges": "tamano del grafo despues del cambio",
         },

@@ -12,6 +12,65 @@ auditoría es consistencia de políticas y va en el paper de DEvAC.
 - Cada meta.json registra `"audit": false`, y los resúmenes avisan si encuentran una corrida con auditoría.
 - En DEvAC (`ModularityMonitor`, API, E1–E3) la auditoría sigue activa por defecto.
 
+## Regla de aceptación de la reconstrucción
+
+`networkx.louvain_communities` a veces se atora en un óptimo local malo con ciertas semillas. Ejemplo:
+`politicas_un_evento`, desactivación, `--rebuild-every 50`, `--seed 1`, `--rep 6`. Con networkx 3.7, la
+reconstrucción #14 (cambio 700) da 28 comunidades y Q = 0.066; el mismo grafo con otras semillas da
+0.21–0.24. En W4-U de 20,000 pasó en ~2 % de las reconstrucciones. La Q incremental está bien; el problema
+es la partición. Por eso `ModularityMonitor` revisa cada reconstrucción antes de aceptarla.
+
+Con el grafo nuevo ya construido, la regla compara candidatos:
+1. **Q_actual:** la Q de la partición vigente sobre el grafo nuevo. Una política activa con nodos pero sin
+   comunidad va en una comunidad propia, y se registra en `unassigned_nodes`/`unassigned_policies` (no
+   debería pasar).
+2. **Intento 1:** Louvain con la siguiente semilla del detector, mapeado a una comunidad por política (y
+   con auditoría, más la segunda pasada). Su Q se calcula sobre la partición por políticas que de verdad
+   se usaría.
+3. **Reintentos:** si el intento queda por debajo de `Q_actual − tolerancia·|Q_actual|`, se corre Louvain
+   otra vez con la siguiente semilla, hasta `reintentos` veces más. Se deja de reintentar en cuanto un
+   intento queda dentro de ese margen. Con Q_actual ≤ 0 el margen no rechaza particiones iguales o mejores.
+4. **Elección:** queda la de mayor Q entre **todos** los candidatos, la vigente incluida. En empate
+   (diferencia ≤ 1e-12) queda la vigente.
+
+La tolerancia **solo decide cuándo reintentar**: aun si el primer intento está dentro de la tolerancia,
+la vigente se queda si tiene mayor Q. Si se queda la vigente:
+- las comunidades y los índices del evaluador no cambian;
+- el estado de Q (m, L_c, D_c) sí se recalcula sobre el grafo nuevo, porque los pesos son nuevos. Después
+  de eso la Q incremental coincide con networkx.
+
+En todos los casos el estrés vuelve a 0. La regla aplica a toda reconstrucción, tanto la del estrés como la
+periódica de `--rebuild-every`. En el build inicial no hay vigente: se acepta el primer Louvain y se
+registra como `inicial`.
+
+Parámetros (en `ModularityMonitor` y en `run_dynamics.py`/`run_d1.py`):
+
+| argumento | por defecto | qué hace |
+|---|---|---|
+| `--rebuild-tolerance` | 0.10 | margen relativo bajo Q_actual para reintentar |
+| `--rebuild-retries` | 2 | reintentos de Louvain como máximo (3 corridas en total) |
+| `--no-rebuild-guard` | — | sin la regla: siempre se acepta el primer Louvain, exactamente como antes |
+
+Qué se registra:
+- **`last_rebuild_stats` y `get_stats()`:**
+  - `q_current`, `q_attempts`, `seeds`, `attempts`, `retries` y `chosen` (`vigente`, `intento<k>` o
+    `inicial`);
+  - los tiempos: `t_louvain_attempts_s` por intento, `louvain_runs`, `t_guard_s` (la Q de la vigente y la
+    de cada intento) y `t_retries_s`.
+- **Cada fila de `run_dynamics.py`:** los acumulados `rebuilds_kept_current`, `rebuilds_with_retry` y
+  `retries_total`, más `rebuild_chosen`.
+- **El resumen de cada repetición:** esos totales, `rebuilds_kept_current_no_bad` (se quedó la vigente
+  sin ningún intento malo) y `rebuild_log`, con una entrada por reconstrucción.
+- **El meta.json:** guarda los parámetros en `rebuild_guard`.
+- **`resumen_d3.py`, `resumen_d4.py` y `resumen_d5.py`:** muestran las columnas y avisan si un resumen
+  mezcla corridas con parámetros distintos. Las corridas de antes de la regla salen como
+  `sin regla (anterior)`.
+- **D2:** separa el costo con un solo Louvain del extra de la regla (ver su README).
+
+Sensibilidad: el caso real de arriba y D5 pequeño se corren con `--rebuild-tolerance` 0.05, 0.10 y 0.20.
+La prueba `tests/test_rebuild_guard.py::test_caso_real_d5_rep6` (marcada `slow`, se corre con
+`pytest -m slow`) reproduce el caso real. Se omite si networkx no es la 3.7.
+
 ## Conjuntos
 
 | papel | conjunto | notas |

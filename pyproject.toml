@@ -35,3 +35,7 @@ matplotlib = "^3.7"
 [build-system]
 requires      = ["poetry-core"]
 build-backend = "poetry.core.masonry.api"
+
+[tool.pytest.ini_options]
+markers = ["slow: lentas, no corren por defecto (poetry run pytest -m slow)"]
+addopts = "-m 'not slow'"
