@@ -35,14 +35,14 @@ Por corrida:
   - principal: **número de reconstrucciones** y **nodos + aristas reconstruidos** (`rebuilt_size`). No
     dependen de la máquina.
   - secundaria, marcada como **estimación**: `est_cost_s`, segundos calculados con los tiempos de D2
-    (node422).
+    (node255, Opteron 6274, el mismo procesador en que corrió D5).
     - Cada reconstrucción cuesta `c·x^b`, donde x es su número de nodos + aristas.
     - Cada cambio cuesta `c'·x̄^b'`, donde x̄ es el tamaño medio del grafo.
     - Ambos ajustes son en log-log sobre D2: build inicial, reconstrucción final y tiempo por cambio.
     - Si falta `resultados/d2_escalamiento.csv`, la columna queda vacía.
 - **Q promedio** y **Q mínima** sobre los cambios.
 
-`total_cost_s` viene de amd256 (`timing_not_reported`) y no va al paper.
+`total_cost_s` viene de nodos compartidos de `amd` (`timing_not_reported`) y no va al paper.
 
 ## Figuras
 
@@ -53,17 +53,17 @@ punto va la estrategia con su número medio de reconstrucciones entre paréntesi
 - `fig_d5_periodico_estimado`: lo mismo, pero contra los segundos estimados con D2. Solo se genera si ya
   hay resumen de D2, y su pie la marca como estimación.
 
-## Corrida (amd256)
+## Corrida (partición `amd`, Opteron 6274)
 1. Pilotos (100 cambios):
    - `PILOT=1 REPS=1 sbatch --array=0-35 d5_periodico.sbatch` (las 36 combinaciones; minutos);
-   - `PILOT=1 REPS=1 sbatch --array=0-8 d5_grande.sbatch` (~30 min la de k=25). Revisa `max_rss_mb` en sus
-     meta.json.
+   - `PILOT=1 REPS=1 sbatch --time=02:00:00 --array=0-8 d5_grande.sbatch` (~21 min la de k=25). Revisa
+     `max_rss_mb` en sus meta.json.
 2. Completas:
    - `sbatch d5_periodico.sbatch` (hasta 3 h por tarea).
    - `sbatch d5_grande.sbatch` (`--mem=16G`, `--time=10:00:00`, `%14`).
-     - Estimado: pico de ~6 GB.
-     - La tarea más larga es k=25: 41 reconstrucciones de ~2 min en local, unas 3 veces más lentas en el
-       Opteron, lo que da ~4–5 h.
+     - Pico de memoria ~4 GB (medido en D2 con 20,000: 3.7 GB).
+     - Cada reconstrucción de la red de 20,000 tarda ~3.5–4 min en el Opteron; la tarea más larga es
+       k=25 (40 reconstrucciones), ~2.5–3 h.
      - Con θ, una red más grande acumula menos estrés por cambio, así que reconstruye menos.
 3. Después de D2: `python3 ../D2_escalamiento/resumen_d2.py`, luego `python3 resumen_d5.py`.
    - Toma el job más reciente de `crudo/d5` y de `crudo/d5_grande`. También se le pueden pasar las

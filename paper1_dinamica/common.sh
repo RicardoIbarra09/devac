@@ -20,7 +20,7 @@ export PYTHONPATH="$DEVAC_DIR:${PYTHONPATH:-}"
 export PYTHONHASHSEED=0          # mismo orden de conjuntos y diccionarios entre corridas
 export PYTHONUNBUFFERED=1        # log en tiempo real en el .out de slurm
 
-# un solo hilo para las bibliotecas numericas en los dos modos: en amd256 corren hasta 32 tareas
+# un solo hilo para las bibliotecas numericas en los dos modos: en amd corren hasta 32 tareas
 # a la vez y no deben pelearse por los nucleos
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 

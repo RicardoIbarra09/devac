@@ -85,11 +85,11 @@ En los sbatch y en los paneles de `fig_d5_periodico`, W4-U va primero.
 
 | Exp. | Pregunta | Sección (tentativa) | Figuras | Partición | Tiempos al paper |
 |---|---|---|---|---|---|
-| [D1](D1_exactitud/) | ¿La Q incremental es igual a la de networkx y el grafo incremental igual a un build completo? (W4-U y un evento) | 4.1 Exactitud | `fig_d1_exactitud` · tabla `d1_exactitud.csv` | amd256 | no |
-| [D2](D2_escalamiento/) | ¿Cuánto cuesta por cambio la Q completa, la incremental y actualizar el grafo, y cuánto una reconstrucción completa (grafo + Louvain, por fase), según el tamaño (W4-U de 500 a 50,000 eventos; 3 repeticiones en 50,000)? | 4.2 Costo y escalamiento | `fig_d2_escalamiento`, `fig_d2_reconstruccion`, `fig_d2_costo_en_el_tiempo_n2000` · tabla `d2_escalamiento.csv` | gold_noIB (node422) | **sí, solo D2** |
-| [D3](D3_dinamica/) | ¿Cómo evolucionan Q y el estrés con y sin reconstrucciones? ¿Es reproducible entre máquinas? | 4.3 Dinámica | `fig_d3_estres_<conjunto>`, `fig_d3_q_<conjunto>` · tablas `d3_dinamica.csv`, `d3_reproducibilidad.csv` | amd256 (+ node422 para reproducibilidad) | no |
-| [D4](D4_sensibilidad/) | ¿Cómo cambian reconstrucciones, Q promedio y costo con el umbral θ? | 4.4 Sensibilidad al umbral | `fig_d4_sensibilidad` · tabla `d4_sensibilidad.csv` | amd256 | no |
-| [D5](D5_periodico/) | Con los mismos cambios, ¿qué costo (reconstrucciones, nodos + aristas reconstruidos) y qué Q da reconstruir cada k cambios frente a la regla de estrés? W4-U de 2,000 y de 20,000, y un evento | 4.5 Comparación con reconstrucción periódica | `fig_d5_periodico`, `fig_d5_periodico_estimado` · tabla `d5_periodico.csv` | amd256 | no (los segundos son una estimación con D2) |
+| [D1](D1_exactitud/) | ¿La Q incremental es igual a la de networkx y el grafo incremental igual a un build completo? (W4-U y un evento) | 4.1 Exactitud | `fig_d1_exactitud` · tabla `d1_exactitud.csv` | `amd` | no |
+| [D2](D2_escalamiento/) | ¿Cuánto cuesta por cambio la Q completa, la incremental y actualizar el grafo, y cuánto una reconstrucción completa (grafo + Louvain, por fase), según el tamaño (W4-U de 500 a 50,000 eventos; 3 repeticiones en 50,000)? | 4.2 Costo y escalamiento | `fig_d2_escalamiento`, `fig_d2_reconstruccion`, `fig_d2_costo_en_el_tiempo_n2000` · tabla `d2_escalamiento.csv` | `amd`, node255 en exclusiva | **sí, solo D2** |
+| [D3](D3_dinamica/) | ¿Cómo evolucionan Q y el estrés con y sin reconstrucciones? ¿Es reproducible entre máquinas? | 4.3 Dinámica | `fig_d3_estres_<conjunto>`, `fig_d3_q_<conjunto>` · tablas `d3_dinamica.csv`, `d3_reproducibilidad.csv` | `amd` (+ `intel` para reproducibilidad) | no |
+| [D4](D4_sensibilidad/) | ¿Cómo cambian reconstrucciones, Q promedio y costo con el umbral θ? | 4.4 Sensibilidad al umbral | `fig_d4_sensibilidad` · tabla `d4_sensibilidad.csv` | `amd` | no |
+| [D5](D5_periodico/) | Con los mismos cambios, ¿qué costo (reconstrucciones, nodos + aristas reconstruidos) y qué Q da reconstruir cada k cambios frente a la regla de estrés? W4-U de 2,000 y de 20,000, y un evento | 4.5 Comparación con reconstrucción periódica | `fig_d5_periodico`, `fig_d5_periodico_estimado` · tabla `d5_periodico.csv` | `amd` | no (los segundos son una estimación con D2) |
 
 Los números de sección y figura se ajustan cuando el borrador del paper los fije.
 
@@ -108,44 +108,79 @@ paper1_dinamica/
 
 ## Infraestructura (Xiuhcoatl, SLURM 22.05, sin accounting)
 
+Todo el Paper 1 corrió en la partición `amd`, con procesadores **AMD Opteron 6274** (2 sockets, 32 núcleos,
+64 GB o más por nodo). Los tiempos (D2) se midieron en un solo nodo de esa partición, reservado en exclusiva. La
+prueba de reproducibilidad de D3 usa además la partición `intel`.
+
+| Experimentos | Dónde | Cómo | Tiempos al paper |
+|---|---|---|---|
+| D2 | `amd`, **node255** (Opteron 6274, 64 GB) | `--exclusive`, una tarea a la vez (`%1`), `taskset` a un núcleo, `*_NUM_THREADS=1` (`TIMING=1`), `--mem=60G`, `--time=06:00:00` por tarea | sí |
+| D1, D3, D4, D5 | `amd`, los nodos que asigne Slurm (en las corridas: node220, 223, 229, 236, 245, 258, 269, 270, entre otros) | sin `--exclusive`, `--cpus-per-task=2` (un módulo: dos hilos comparten la FPU), `--mem=8G` (16G en la red grande de D5), `--array=...%32` (`%14` en la red grande), `srun --cpu-bind=cores` (`TIMING=0`) | no: el meta.json dice `"timing": "timing_not_reported"` |
+| Reproducibilidad de D3 | `intel` (Xeon X5675) y `amd` (Opteron 6274) | la misma configuración piloto en las dos arquitecturas | no |
+
+Por qué así:
+- **D1, D3, D4 y D5 reportan resultados de la red** (Q, grafo, reconstrucciones, nodos + aristas
+  reconstruidos), que no dependen de la máquina: los cambios y Louvain usan semilla y `PYTHONHASHSEED=0`
+  fija el orden de conjuntos y diccionarios. Por eso pueden repartirse en muchos nodos compartidos. Solo se
+  paga en tiempo de espera; la memoria queda reservada con `--mem`.
+- **D2 reporta tiempos**: todas sus tareas corren en el mismo nodo, una a la vez, en un solo núcleo y sin
+  otros trabajos en el nodo, para que la diferencia entre tamaños venga del tamaño y no de la máquina.
+- **D2 se planeó en node422 (`gold_noIB`, Xeon Gold 6342)**, pero los nodos gold (node414, 417, 419 y 422)
+  estuvieron ocupados y Slurm estimaba el arranque a seis semanas. Se movió a node255, con el mismo
+  procesador que D1, D3, D4 y D5, así que los segundos estimados de D5 salen de la misma familia de
+  procesador en la que corrió D5.
+- **`amd256`** (Opteron 6274 con 256 GB) quedó con un solo nodo en servicio (node227; node218 en drain y
+  node219 caído). Por eso se usó `amd`.
+
+Notas:
 - Todos los sbatch llevan `--mem` explícito: sin él los trabajos se quedan en cola (`DefMemPerNode=UNLIMITED`).
-- **Tiempos (solo D2):** node422, `gold_noIB`, Xeon Gold 6342. `--exclusive`, una tarea a la vez
-  (`--array=...%1`), `taskset` a un núcleo y `OMP/OPENBLAS/MKL_NUM_THREADS=1` (`TIMING=1`).
-- **Resultados de red (D1, D3, D4, D5):** partición `amd` (Opteron 6274; antes `amd256`, que quedó con un solo
-  nodo en servicio), sin `--exclusive`,
-  `--cpus-per-task=2` (un módulo: dos hilos comparten la FPU), `--mem=8G`, `--array=...%32` (la red grande
-  de D5: `--mem=16G`, `%14`), y
-  `srun --cpu-bind=cores` en vez de `taskset` (`TIMING=0`). Sus columnas de tiempo se guardan, pero el
-  meta.json dice `"timing": "timing_not_reported"`.
-- Los dos nodos de amd256 suman 64 hilos: caben 32 tareas de 2 a la vez entre D1, D3 y D4. Si se lanzan
-  juntos, el límite real lo pone la capacidad de los nodos (cada array además lleva `%32`). D5 es el más
-  grande (360 tareas).
-- Si amd256 tiene más nodos que node218 y node227, agrega `--exclude=` a los sbatch.
-- El `cpu_affinity` del meta.json muestra los dos CPUs que recibió cada tarea; con `lscpu -e` se puede
+- Los resúmenes y las figuras se corren con el venv activo (`source ~/venvs/devac/bin/activate`): el Python
+  del nodo de login es antiguo y no tiene networkx ni `statistics.fmean`.
+- El `cpu_affinity` del meta.json muestra los CPUs que recibió cada tarea; con `lscpu -e` se puede
   confirmar que son del mismo módulo.
 
 ## Puesta en marcha
 
 1. En el cluster, `~/devac` en el commit que se va a medir (queda en cada meta.json, junto con `dirty`).
-2. Venv con Python 3.12: `python3 -m venv ~/venvs/devac && pip install pydantic networkx numpy` (otra ruta: `DEVAC_VENV=...`).
-3. **Primero el piloto de 20,000 eventos en node422:**
-   `cd ~/devac/paper1_dinamica/D2_escalamiento && PILOT=1 REPS=1 sbatch --array=5 d2_escalamiento.sbatch`
-   (~5 min).
-   - Con su `max_rss_mb`, `initial_build_s` y `final_rebuild.s` se confirman `--mem` y `--time` de D2 (50,000)
-     y de `d5_grande.sbatch`. El README de D2 tiene la tabla de estimaciones y los factores de escala.
-4. Pilotos en amd256:
-   - `cd ~/devac/paper1_dinamica/D3_dinamica && PILOT=1 REPS=2 sbatch --array=0-15 d3_dinamica.sbatch`
-   - `cd ~/devac/paper1_dinamica/D5_periodico && PILOT=1 REPS=1 sbatch --array=0-8 d5_grande.sbatch` (red
-     de 20,000; ~30 min)
-5. Corridas completas: ver el README de cada experimento.
-   - D2 completo tarda ~6–7 h en node422.
-   - En amd256 los arrays más grandes son D5 (360 tareas, más 27 de la red grande) y D3 (80).
-6. Resúmenes (en el cluster o local): `python3 paper1_dinamica/D<N>_*/resumen_d<N>.py` → `resultados/*.csv`.
-   D2 antes que D5: el costo de D5 en segundos sale de `resultados/d2_escalamiento.csv`.
-7. Figuras (donde haya matplotlib: `poetry install --with charts`):
+2. Venv con Python 3.12: `python3 -m venv ~/venvs/devac && pip install pydantic networkx numpy` (otra ruta:
+   `DEVAC_VENV=...`). networkx 3.7 (la prueba lenta del caso real de la regla de aceptación lo exige).
+3. Piloto de D2 con 20,000 eventos en node255 (~8 min):
+   `cd ~/devac/paper1_dinamica/D2_escalamiento && PILOT=1 REPS=1 sbatch --array=5 d2_escalamiento.sbatch`.
+   Con su `max_rss_mb`, `initial_build_s` y `final_rebuild` se confirman `--mem` y `--time` (ver el README de D2).
+4. Pilotos en `amd` (con un `--time` corto entran antes por backfill):
+   - `cd ~/devac/paper1_dinamica/D1_exactitud && PILOT=1 REPS=1 sbatch --time=00:30:00 --array=0-3 d1_exactitud.sbatch`
+   - `cd ~/devac/paper1_dinamica/D4_sensibilidad && PILOT=1 REPS=1 sbatch --time=00:30:00 --array=0-7 d4_sensibilidad.sbatch`
+   - `cd ~/devac/paper1_dinamica/D3_dinamica && PILOT=1 REPS=2 sbatch --time=01:00:00 --array=0-15 d3_dinamica.sbatch`
+   - `cd ~/devac/paper1_dinamica/D5_periodico && PILOT=1 REPS=1 sbatch --time=02:00:00 --array=0-8 d5_grande.sbatch`
+5. Corridas completas: ver el README de cada experimento. Orden: D1, D2 y D4 primero; con D4 se elige θ para
+   D3 (se usó 0.05); luego D3 y D5.
+   - D2 completo tardó ~5.5 h en node255 (las tres tareas de 50,000 son ~3.5 h).
+   - En `amd` los arrays más grandes son D5 (360 tareas, más 27 de la red grande) y D3 (80).
+6. Resúmenes (en el cluster, con el venv activo, o en local): `python3 paper1_dinamica/D<N>_*/resumen_d<N>.py`
+   → `resultados/*.csv`. D2 antes que D5: los segundos estimados de D5 salen de `resultados/d2_escalamiento.csv`.
+7. Reproducibilidad de D3: `bash ~/devac/paper1_dinamica/D3_dinamica/repro_d3.sh` (Xeon X5675 contra Opteron).
+8. Figuras (donde haya matplotlib: `poetry install --with charts`):
    `poetry run python paper1_dinamica/figuras/make_figures.py` (toma el job más reciente que no sea piloto de cada experimento).
 
 Para traer los crudos del cluster: `rsync -av xiuhcoatl:devac/paper1_dinamica/resultados/ paper1_dinamica/resultados/`.
+
+## Corridas que alimentan el paper
+
+Todas en el cluster, sin auditoría. Los resúmenes toman el job más reciente que no sea piloto.
+
+| Exp. | Job(s) | Commit | Nodo(s) | Nota |
+|---|---|---|---|---|
+| D1 | 1773936 | `77ade4e` | `amd` | anterior a la regla de aceptación; D1 no reconstruye, así que no la usa |
+| D2 | 1775935 | `b224701` | node255 | tiempos del paper |
+| D3 | 1775256 | `b224701` | `amd` | θ = 0.05 en los dos conjuntos |
+| D4 | 1775289 | `b224701` | `amd` | |
+| D5 | 1775322 (2,000) y 1775355 (20,000) | `b224701` | `amd` | segundos estimados con D2 (node255) |
+| Reproducibilidad D3 | ver `resultados/d3_reproducibilidad.csv` | | `intel` y `amd` | |
+
+Corridas anteriores a la regla de aceptación (commit `77ade4e`), que se conservan en `crudo/` para comparar
+"sin regla" contra "con regla": D3 1773984 (piloto) y 1774712, D4 1773948 y 1774745, D5 1774093 y 1774778,
+D5 grande 1774116 y 1774811. Las dos series sin regla dan resultados idénticos, lo que confirma la
+reproducibilidad entre corridas.
 
 ## Semillas
 

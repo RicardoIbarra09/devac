@@ -169,7 +169,7 @@ def _num(value):
     return float(value) if value not in (None, "") else None
 
 
-# modelo de costo con los tiempos de D2 (node422): una reconstruccion completa segun los nodos + aristas
+# modelo de costo con los tiempos de D2 (node255): una reconstruccion completa segun los nodos + aristas
 # del grafo reconstruido, y un cambio incremental (grafo + Q) segun el tamano medio del grafo.
 # lo usan resumen_d5.py y make_figures.py; None si todavia no hay resultados/d2_escalamiento.csv
 def cost_model(d2_csv: Path = RESULTS / "d2_escalamiento.csv") -> Optional[dict]:
