@@ -52,9 +52,9 @@ def collect(job_dirs, model=None) -> list:
                     "changes": s["changes"], "rebuilds": s["rebuilds"], "mean_q": s["mean_q"], "min_q": s["min_q"],
                     # costo principal, sin depender de la maquina: nodos + aristas de los grafos reconstruidos
                     "rebuilt_size": s["rebuilt_size"], "mean_size": s["mean_size"],
-                    # secundario: segundos estimados con los tiempos de D2 (node422)
+                    # secundario: segundos estimados con los tiempos de D2 (nodo de tiempos, ver su meta.json)
                     "est_rebuild_s": None, "est_update_s": None, "est_cost_s": None,
-                    # medido en amd256 (timing_not_reported): no va al paper
+                    # medido en nodos compartidos de amd (timing_not_reported): no va al paper
                     "total_cost_s": s["total_update_s"] + s["total_rebuild_s"],
                     "audit": meta.get("audit"), **guard_columns(s, meta),
                     "node": meta["node"], "commit": meta["commit"], "timing": meta["timing"],
@@ -133,8 +133,8 @@ def main(argv=None) -> int:
           "\nque conservaron la particion vigente, con reintento y reintentos ('-' = antes de la regla)")
     print("± = IC95 entre repeticiones. 'Q min' = la minima en todas las repeticiones."
           "\nCosto: 'recons' y 'nodos+aristas recons' (no dependen de la maquina). 's estimados' es una"
-          "\nestimacion (reconstrucciones + cambios con los tiempos de D2 en node422); total_cost_s del csv"
-          "\nviene de amd256 (timing_not_reported).")
+          "\nestimacion (reconstrucciones + cambios con los tiempos de D2, medidos en node255); total_cost_s del csv"
+          "\nviene de nodos compartidos de amd (timing_not_reported).")
     return 0
 
 

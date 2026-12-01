@@ -64,7 +64,7 @@ def main(argv=None) -> int:
     print("\n'vigente', 'c/reint' y 'reint' = regla de aceptacion, sumados entre repeticiones: reconstrucciones"
           "\nque conservaron la particion vigente, reconstrucciones con reintento y reintentos ('-' = corrida"
           "\nde antes de la regla)")
-    print("los tiempos de D3 no se reportan (amd256, TIMING=0); salen de D2")
+    print("los tiempos de D3 no se reportan (nodos compartidos de amd, TIMING=0); salen de D2")
     return 0
 
 

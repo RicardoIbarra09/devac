@@ -175,7 +175,7 @@ Todas en el cluster, sin auditoría. Los resúmenes toman el job más reciente q
 | D3 | 1775256 | `b224701` | `amd` | θ = 0.05 en los dos conjuntos |
 | D4 | 1775289 | `b224701` | `amd` | |
 | D5 | 1775322 (2,000) y 1775355 (20,000) | `b224701` | `amd` | segundos estimados con D2 (node255) |
-| Reproducibilidad D3 | ver `resultados/d3_reproducibilidad.csv` | | `intel` y `amd` | |
+| Reproducibilidad D3 | 1776428 (Xeon) · 1776444 (AMD) · 1776460 (comparación) | b224701 | `intel` (node114, 141–143) y `amd` (node220, 223, 225, 253) | 16 corridas piloto (100 cambios, 2 reps); diferencia 0 en Q, ΔQ, estrés, reconstrucciones, nodos, aristas y políticas |
 
 Corridas anteriores a la regla de aceptación (commit `77ade4e`), que se conservan en `crudo/` para comparar
 "sin regla" contra "con regla": D3 1773984 (piloto) y 1774712, D4 1773948 y 1774745, D5 1774093 y 1774778,

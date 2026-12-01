@@ -64,7 +64,7 @@ def main(argv=None) -> int:
               f"{total(group, 'retries_total'):>6} {mean(q):>7.4f} ± {ci95(q):<7.4f} {mean(cost):>7.1f} ± {ci95(cost):<5.1f} "
               f"{mean(r['rebuilt_size'] for r in group):>21,.0f}")
     print("\n'vigente', 'c/reint', 'reint' = regla de aceptacion, sumados entre repeticiones ('-' = antes de la regla)")
-    print("± = IC95 entre repeticiones. 'costo s' viene de amd256 (timing_not_reported): para el paper"
+    print("± = IC95 entre repeticiones. 'costo s' viene de nodos compartidos de amd (timing_not_reported): para el paper"
           "\nusa reconstrucciones o nodos+aristas reconstruidos, o multiplica por los tiempos de D2.")
     return 0
 

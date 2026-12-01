@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 #SBATCH --job-name=p1_d2_escalamiento
 #SBATCH --array=0-32%1               # 6 tamanos x 5 repeticiones + 50,000 x 3, una tarea a la vez
-#SBATCH --partition=gold_noIB
-#SBATCH --nodelist=node422           # Xeon Gold 6342: los tiempos del paper salen solo de aqui
+#SBATCH --partition=amd
+#SBATCH --nodelist=node255           # Opteron 6274: los tiempos del paper salen solo de aqui (node422 estuvo ocupado)
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=1
 #SBATCH --exclusive
-#SBATCH --mem=96G                    # pico estimado sin auditoria: 20,000 ~6 GB, 50,000 ~30-37 GB (medido 1.5 GB con 10,000)
-#SBATCH --time=04:00:00              # por tarea; 50,000 estimado ~65 min en local (50 Q completas de ~45 s + 2 reconstrucciones de ~13 min)
+#SBATCH --mem=60G                    # medido: 20,000 3.7 GB, 50,000 22.7 GB; node255 tiene 64 GB
+#SBATCH --time=06:00:00              # por tarea; 50,000 tardo ~70-75 min en node255
 #SBATCH --output=%x_%A_%a.out
 #SBATCH --error=%x_%A_%a.err
 
@@ -19,7 +19,7 @@ SIZES=(500 1000 2000 5000 10000 20000 50000)   # eventos (W4-U tiene un evento p
 CHANGES="${CHANGES:-500}"            # escenario mixto, sin reconstrucciones
 NX_SAMPLE_FROM="${NX_SAMPLE_FROM:-10000}"   # desde este tamano la Q completa se mide solo en una muestra
 NX_SAMPLE="${NX_SAMPLE:-50}"
-REPS_BY_SIZE=(5 5 5 5 5 5 3)         # 50,000 solo 3, para no ocupar node422 un dia entero
+REPS_BY_SIZE=(5 5 5 5 5 5 3)         # 50,000 solo 3, para no ocupar el nodo de tiempos un dia entero
 # REPS=n pone n repeticiones a todos los tamanos (el piloto usa REPS=1); ajusta --array al total
 SEED="${SEED:-1}"                    # la repeticion r usa SEED*1000 + r (cambios y louvain)
 W4_SEED=1                            # la red: misma configuracion de gen_w4.py, solo cambia el tamano

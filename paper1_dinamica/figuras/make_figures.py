@@ -5,7 +5,7 @@
 #   poetry run python paper1_dinamica/figuras/make_figures.py --d3 paper1_dinamica/resultados/crudo/d3/<JOB>
 #
 # por defecto toma de resultados/crudo/dN/ el job mas reciente que no sea piloto. las figuras de tiempo
-# salen solo de D2 (node422, TIMING=1); D1, D3, D4 y D5 aportan exactitud, trayectorias y barridos.
+# salen solo de D2 (node255, Opteron 6274, TIMING=1); D1, D3, D4 y D5 aportan exactitud, trayectorias y barridos.
 # el costo de D5 en segundos se estima con resultados/d2_escalamiento.csv (corre antes resumen_d2.py).
 # si falta un experimento, sus figuras se omiten
 
@@ -437,7 +437,7 @@ def fig_d5_periodico(job_dirs, d2_csv):
         print("  aviso: sin resumen de D2, se omite fig_d5_periodico_estimado")
         return
     _fig_d5(rows, "est_cost_s", "Costo total estimado con los tiempos de D2 (s)", "fig_d5_periodico_estimado",
-            "Estimacion: reconstrucciones y cambios con los tiempos de D2 (node422), no medidos en esta corrida")
+            "Estimacion: reconstrucciones y cambios con los tiempos de D2 (node255), no medidos en esta corrida")
 
 
 def _job(arg, experiment):
