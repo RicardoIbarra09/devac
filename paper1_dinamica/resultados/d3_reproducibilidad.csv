@@ -1,0 +1,17 @@
+dataset,file,node_a,cpu_a,node_b,cpu_b,same_commit,rows_a,rows_b,max_abs_q_incremental,max_abs_q_networkx,max_abs_delta_q,max_abs_stress_q,rebuilds_mismatches,nodes_mismatches,edges_mismatches,change_mismatches,policy_id_mismatches
+politicas_un_evento,deactivation_norebuild_r01.json,node142,Intel(R) Xeon(R) CPU           X5675  @ 3.07GHz,node225,AMD Opteron(TM) Processor 6274,True,100,100,0.0,0.0,0.0,0.0,0,0,0,0,0
+politicas_un_evento,deactivation_norebuild_r02.json,node142,Intel(R) Xeon(R) CPU           X5675  @ 3.07GHz,node225,AMD Opteron(TM) Processor 6274,True,100,100,0.0,0.0,0.0,0.0,0,0,0,0,0
+politicas_un_evento,deactivation_rebuild_r01.json,node142,Intel(R) Xeon(R) CPU           X5675  @ 3.07GHz,node225,AMD Opteron(TM) Processor 6274,True,100,100,0.0,0.0,0.0,0.0,0,0,0,0,0
+politicas_un_evento,deactivation_rebuild_r02.json,node142,Intel(R) Xeon(R) CPU           X5675  @ 3.07GHz,node225,AMD Opteron(TM) Processor 6274,True,100,100,0.0,0.0,0.0,0.0,0,0,0,0,0
+politicas_un_evento,mixed_norebuild_r01.json,node143,Intel(R) Xeon(R) CPU           X5675  @ 3.07GHz,node253,AMD Opteron(TM) Processor 6274,True,100,100,0.0,0.0,0.0,0.0,0,0,0,0,0
+politicas_un_evento,mixed_norebuild_r02.json,node143,Intel(R) Xeon(R) CPU           X5675  @ 3.07GHz,node253,AMD Opteron(TM) Processor 6274,True,100,100,0.0,0.0,0.0,0.0,0,0,0,0,0
+politicas_un_evento,mixed_rebuild_r01.json,node142,Intel(R) Xeon(R) CPU           X5675  @ 3.07GHz,node253,AMD Opteron(TM) Processor 6274,True,100,100,0.0,0.0,0.0,0.0,0,0,0,0,0
+politicas_un_evento,mixed_rebuild_r02.json,node142,Intel(R) Xeon(R) CPU           X5675  @ 3.07GHz,node253,AMD Opteron(TM) Processor 6274,True,100,100,0.0,0.0,0.0,0.0,0,0,0,0,0
+politicas_w4u_n2000_s1,deactivation_norebuild_r01.json,node141,Intel(R) Xeon(R) CPU           X5675  @ 3.07GHz,node220,AMD Opteron(TM) Processor 6274,True,100,100,0.0,0.0,0.0,0.0,0,0,0,0,0
+politicas_w4u_n2000_s1,deactivation_norebuild_r02.json,node141,Intel(R) Xeon(R) CPU           X5675  @ 3.07GHz,node220,AMD Opteron(TM) Processor 6274,True,100,100,0.0,0.0,0.0,0.0,0,0,0,0,0
+politicas_w4u_n2000_s1,deactivation_rebuild_r01.json,node114,Intel(R) Xeon(R) CPU           X5675  @ 3.07GHz,node220,AMD Opteron(TM) Processor 6274,True,100,100,0.0,0.0,0.0,0.0,0,0,0,0,0
+politicas_w4u_n2000_s1,deactivation_rebuild_r02.json,node114,Intel(R) Xeon(R) CPU           X5675  @ 3.07GHz,node220,AMD Opteron(TM) Processor 6274,True,100,100,0.0,0.0,0.0,0.0,0,0,0,0,0
+politicas_w4u_n2000_s1,mixed_norebuild_r01.json,node141,Intel(R) Xeon(R) CPU           X5675  @ 3.07GHz,node223,"AMD Eng Sample, ZS258045TGG54_34/25/20_2/16",True,100,100,0.0,0.0,0.0,0.0,0,0,0,0,0
+politicas_w4u_n2000_s1,mixed_norebuild_r02.json,node141,Intel(R) Xeon(R) CPU           X5675  @ 3.07GHz,node223,"AMD Eng Sample, ZS258045TGG54_34/25/20_2/16",True,100,100,0.0,0.0,0.0,0.0,0,0,0,0,0
+politicas_w4u_n2000_s1,mixed_rebuild_r01.json,node141,Intel(R) Xeon(R) CPU           X5675  @ 3.07GHz,node223,"AMD Eng Sample, ZS258045TGG54_34/25/20_2/16",True,100,100,0.0,0.0,0.0,0.0,0,0,0,0,0
+politicas_w4u_n2000_s1,mixed_rebuild_r02.json,node141,Intel(R) Xeon(R) CPU           X5675  @ 3.07GHz,node223,"AMD Eng Sample, ZS258045TGG54_34/25/20_2/16",True,100,100,0.0,0.0,0.0,0.0,0,0,0,0,0
