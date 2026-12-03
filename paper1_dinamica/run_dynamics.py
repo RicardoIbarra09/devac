@@ -54,10 +54,16 @@ class _QuietGraphBuilder(GraphBuilder):
 
 # --- plan de cambios: depende solo de las politicas y de la semilla ---
 
-def _with_value_from(policy: dict, donor: dict, rng: random.Random) -> None:
+# cambia un valor en cada regla de la politica, tomado de una regla de otra politica. Devuelve cuantas
+# reglas cambiaron de rol (subject), para los resumenes de multirregla; no cambia el plan
+def _with_value_from(policy: dict, donor: dict, rng: random.Random) -> int:
+    role_changes = 0
     for event in policy["events"]:
         dim = rng.choice(DIMS)
+        before = event[dim]["value"]
         event[dim]["value"] = copy.deepcopy(rng.choice(donor["events"])[dim]["value"])
+        role_changes += dim == "subject" and event[dim]["value"] != before
+    return role_changes
 
 
 def build_plan(policies: List[dict], scenario: str, changes: int, seed: int) -> List[dict]:
@@ -87,18 +93,18 @@ def build_plan(policies: List[dict], scenario: str, changes: int, seed: int) -> 
 
         if kind == "add":
             policy = copy.deepcopy(current[rng.choice(active())])
-            _with_value_from(policy, current[rng.choice(active())], rng)
+            role_changes = _with_value_from(policy, current[rng.choice(active())], rng)
             policy["policy_id"] = f"dyn-p{next_id:05d}"
             policy["description"] = "agregada por run_dynamics"
             for k, event in enumerate(policy["events"], start=1):
                 event["event_id"] = f"dyn-p{next_id:05d}-e{k}"
             next_id += 1
             current[policy["policy_id"]] = policy
-            plan.append({"change": kind, "policy": copy.deepcopy(policy)})
+            plan.append({"change": kind, "policy": copy.deepcopy(policy), "role_changes": role_changes})
         elif kind == "update":
             pid = rng.choice(active())
-            _with_value_from(current[pid], current[rng.choice(active())], rng)
-            plan.append({"change": kind, "policy": copy.deepcopy(current[pid])})
+            role_changes = _with_value_from(current[pid], current[rng.choice(active())], rng)
+            plan.append({"change": kind, "policy": copy.deepcopy(current[pid]), "role_changes": role_changes})
         elif kind == "remove":
             pid = rng.choice(active())
             del current[pid]
@@ -112,6 +118,39 @@ def build_plan(policies: List[dict], scenario: str, changes: int, seed: int) -> 
             inactive.remove(pid)
             plan.append({"change": kind, "policy_id": pid})
     return plan
+
+
+# reglas (eventos) que entran y salen de la red con el plan: con politicas de una regla es una por
+# operacion; con varias, el bloque completo. update cuenta como salida de las reglas viejas y entrada de
+# las nuevas. rules_role_changed: reglas a las que la mutacion de un alta o una actualizacion les cambio
+# el rol (en un alta, respecto a la politica copiada; en una actualizacion, respecto a la version anterior)
+def plan_rule_flow(policies: List[dict], plan: List[dict]) -> Dict[str, int]:
+    size = {p["policy_id"]: len(p["events"]) for p in policies if p["events"]}
+    flow = {"rules_in": 0, "rules_out": 0, "rules_role_changed": 0}
+    for change in plan:
+        kind = change["change"]
+        if kind in ("add", "update"):
+            pid = change["policy"]["policy_id"]
+            n = len(change["policy"]["events"])
+            if kind == "update":
+                flow["rules_out"] += size[pid]
+            flow["rules_in"] += n
+            flow["rules_role_changed"] += change.get("role_changes", 0)
+            size[pid] = n
+        elif kind in ("remove", "deactivate"):
+            flow["rules_out"] += size[change["policy_id"]]
+        else:
+            flow["rules_in"] += size[change["policy_id"]]
+    return flow
+
+
+# --scale-changes REF: los cambios (los de --changes o los de por defecto) estan pensados para REF
+# politicas y se escalan al numero de politicas del conjunto. Sin la opcion no cambia nada.
+def scaled_changes(changes: int, policies: List[dict], ref: Optional[int]) -> int:
+    if not ref:
+        return changes
+    n = sum(1 for p in policies if p["events"])
+    return max(1, round(changes * n / ref))
 
 
 def apply_change(evaluator: CommunityPolicyEvaluator, change: dict) -> None:
@@ -170,6 +209,20 @@ def run_once(policies: List[dict], plan: List[dict], args, louvain_seed: int,
 
     monitor._trigger_rebuild = timed_rebuild  # en el mismo hilo, si no la corrida no se repite igual
 
+    # asignaciones de una politica (alta o reactivacion) a una comunidad: cuantas no encontraron
+    # ninguna con ganancia positiva y abrieron una comunidad nueva. Solo cuenta; no cambia la eleccion
+    assign = {"assignments": 0, "new_community": 0}
+    choose = evaluator.community_assigner
+
+    def counted_assigner(policy):
+        chosen = choose(policy)
+        if policy.events:
+            assign["assignments"] += 1
+            assign["new_community"] += chosen is None
+        return chosen
+
+    evaluator.community_assigner = counted_assigner
+
     verify = networkx_changes(len(plan), getattr(args, "networkx_sample", None))
     every = getattr(args, "rebuild_every", None)
     final = None
@@ -220,6 +273,9 @@ def run_once(policies: List[dict], plan: List[dict], args, louvain_seed: int,
         "final_nodes": graph.number_of_nodes(),
         "final_edges": graph.number_of_edges(),
         "final_communities": len(evaluator.policies_by_community),
+        "community_assignments": assign["assignments"],
+        "new_community_assignments": assign["new_community"],
+        **plan_rule_flow(policies, plan),
     }
 
 
@@ -293,6 +349,13 @@ def summarize(run: dict) -> dict:
         "final_nodes": run["final_nodes"],
         "final_edges": run["final_edges"],
         "final_communities": run["final_communities"],
+        # bloques asignados a una comunidad (altas y reactivaciones) y cuantos abrieron una nueva
+        "community_assignments": run.get("community_assignments"),
+        "new_community_assignments": run.get("new_community_assignments"),
+        # reglas que entraron y salieron de la red con el plan (update cuenta en las dos)
+        "rules_in": run.get("rules_in"),
+        "rules_out": run.get("rules_out"),
+        "rules_role_changed": run.get("rules_role_changed"),
         # --final-rebuild: tiempo, fases y tamano de esa reconstruccion (None sin la opcion)
         "final_rebuild": run.get("final_rebuild"),
     }
@@ -317,6 +380,9 @@ def parser() -> argparse.ArgumentParser:
                     help="deactivation = desactivaciones (deactivate_policy); mixed = altas, cambios, bajas, "
                          "desactivaciones y reactivaciones")
     ap.add_argument("--changes", type=int, help="por defecto 1000 (deactivation) u 821 (mixed)")
+    ap.add_argument("--scale-changes", type=int, metavar="REF",
+                    help="los cambios son para REF politicas: se escalan a las del conjunto "
+                         "(p. ej. 2000 con ~500 politicas de varias reglas: 1000 -> ~250)")
     ap.add_argument("--stress-threshold", type=float, default=0.05,
                     help="un valor muy alto (p. ej. 1e9) da la corrida sin reconstrucciones")
     ap.add_argument("--rebuild-every", type=int,
@@ -359,6 +425,8 @@ def check_args(ap: argparse.ArgumentParser, args) -> None:
         ap.error("--rebuild-tolerance no puede ser negativa")
     if args.rebuild_retries < 0:
         ap.error("--rebuild-retries no puede ser negativo")
+    if args.scale_changes is not None and args.scale_changes < 1:
+        ap.error("--scale-changes debe ser al menos 1")
 
 
 def load_policies(path: str) -> List[dict]:
@@ -401,6 +469,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     out_dir = ROOT / args.out_dir
     out_dir.mkdir(parents=True, exist_ok=True)
     policies = load_policies(args.policies)
+    changes = scaled_changes(changes, policies, args.scale_changes)
     # flush: con la salida redirigida a un log, sin esto no se ve el avance hasta el final
     every = f", cada {args.rebuild_every} cambios" if args.rebuild_every else ""
     print(f"{args.scenario}: {changes} cambios, umbral {args.stress_threshold}{every}, repeticiones {reps}",

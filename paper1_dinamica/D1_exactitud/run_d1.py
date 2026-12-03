@@ -81,6 +81,7 @@ def main(argv=None) -> int:
     out_dir = rd.ROOT / args.out_dir
     out_dir.mkdir(parents=True, exist_ok=True)
     policies = rd.load_policies(args.policies)
+    changes = rd.scaled_changes(changes, policies, args.scale_changes)
     plan = rd.build_plan(policies, args.scenario, changes, seed)
     print(f"D1 {args.scenario}: {changes} cambios, grafo cada {args.check_graph_every}, r{args.rep:02d}", flush=True)
 

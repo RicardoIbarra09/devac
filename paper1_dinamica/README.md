@@ -78,6 +78,12 @@ La prueba `tests/test_rebuild_guard.py::test_caso_real_d5_rep6` (marcada `slow`,
 | principal | `experiments/politicas_w4u_n2000_s1.json` (W4-U, 2,000 eventos) | 1,963 combinaciones de atributos distintas |
 | secundario | `experiments/politicas_un_evento.json` (2,000 eventos) | solo 1,167 combinaciones distintas: sin auditoría que los quite, ~42 % de sus eventos repiten a otro |
 | escalamiento | W4-U de 500 a 50,000 eventos (`clusterExperimentos/E2/gen_w4.py`, semilla 1) | D2 y la red grande de D5 (20,000) |
+| varias reglas | `experiments/politicas_w4u_multi_n2000_s1.json` (`gen_multiregla.py`, semilla 1) | las mismas 2,000 reglas de W4-U en 510 políticas de 3 a 5 reglas que comparten rol y efecto; misma red inicial. D1 y D3 multirregla |
+
+Las políticas de varias reglas se agrupan por rol y no al azar: la comunidad es de la política completa,
+así que si sus reglas no se parecen quedan juntas de todos modos y la Q inicial cae de 0.42 a ~0.05
+(`gen_multiregla.py --agrupar azar`). Agrupadas por rol, la Q inicial es 0.41, como en W4-U
+(`resultados/multiregla_q_inicial.csv`, ver [D3 multirregla](D3_multiregla/README.md)).
 
 En los sbatch y en los paneles de `fig_d5_periodico`, W4-U va primero.
 
@@ -89,6 +95,7 @@ En los sbatch y en los paneles de `fig_d5_periodico`, W4-U va primero.
 | [D2](D2_escalamiento/) | ¿Cuánto cuesta por cambio la Q completa, la incremental y actualizar el grafo, y cuánto una reconstrucción completa (grafo + Louvain, por fase), según el tamaño (W4-U de 500 a 50,000 eventos; 3 repeticiones en 50,000)? | 4.2 Costo y escalamiento | `fig_d2_escalamiento`, `fig_d2_reconstruccion`, `fig_d2_costo_en_el_tiempo_n2000` · tabla `d2_escalamiento.csv` | `amd`, node255 en exclusiva | **sí, solo D2** |
 | [D3](D3_dinamica/) | ¿Cómo evolucionan Q y el estrés con y sin reconstrucciones? ¿Es reproducible entre máquinas? | 4.3 Dinámica | `fig_d3_estres_<conjunto>`, `fig_d3_q_<conjunto>` · tablas `d3_dinamica.csv`, `d3_reproducibilidad.csv` | `amd` (+ `intel` para reproducibilidad) | no |
 | [D4](D4_sensibilidad/) | ¿Cómo cambian reconstrucciones, Q promedio y costo con el umbral θ? | 4.4 Sensibilidad al umbral | `fig_d4_sensibilidad` · tabla `d4_sensibilidad.csv` | `amd` | no |
+| [D1 multirregla](D1_multiregla/) · [D3 multirregla](D3_multiregla/) | D1 y D3 con políticas de 3 a 5 reglas: ¿la Q incremental sigue siendo exacta y la dinámica parecida cuando cada cambio mete o saca un bloque? | renglones en las tablas de exactitud y dinámica | tablas `d1_multiregla.csv`, `d3_multiregla.csv` (sin figuras nuevas) | `amd` | no |
 | [D5](D5_periodico/) | Con los mismos cambios, ¿qué costo (reconstrucciones, nodos + aristas reconstruidos) y qué Q da reconstruir cada k cambios frente a la regla de estrés? W4-U de 2,000 y de 20,000, y un evento | 4.5 Comparación con reconstrucción periódica | `fig_d5_periodico`, `fig_d5_periodico_estimado` · tabla `d5_periodico.csv` | `amd` | no (los segundos son una estimación con D2) |
 
 Los números de sección y figura se ajustan cuando el borrador del paper los fije.
@@ -101,7 +108,8 @@ paper1_dinamica/
   entorno.py          lo que va en cada meta.json: nodo, cpu (lscpu), pip freeze, commit, árbol limpio, TIMING
   datos.py            lectura de resultados para los resúmenes y las figuras
   common.sh           entorno de los sbatch; TIMING=1 (taskset, un núcleo) o TIMING=0 (srun --cpu-bind=cores)
-  D1_exactitud/ ... D5_periodico/   sbatch + resumen + README
+  gen_multiregla.py   conjunto de políticas de 3 a 5 reglas (D1 y D3 multirregla)
+  D1_exactitud/ ... D5_periodico/, D1_multiregla/, D3_multiregla/   sbatch + resumen + README
   figuras/make_figures.py   todas las figuras desde resultados/
   resultados/         tablas resumen (en git); resultados/crudo/<dN>/<JOB>/ queda fuera de git
 ```
@@ -175,6 +183,8 @@ Todas en el cluster, sin auditoría. Los resúmenes toman el job más reciente q
 | D3 | 1775256 | `b224701` | `amd` | θ = 0.05 en los dos conjuntos |
 | D4 | 1775289 | `b224701` | `amd` | |
 | D5 | 1775322 (2,000) y 1775355 (20,000) | `b224701` | `amd` | segundos estimados con D2 (node255) |
+| D1 multirregla | | | `amd` | 382 desactivaciones y 1,275 operaciones mixtas (los cambios de D1 escalados a 510 políticas) |
+| D3 multirregla | | | `amd` | 255 desactivaciones y 209 mixtas; θ = 0.05 |
 | Reproducibilidad D3 | 1776428 (Xeon) · 1776444 (AMD) · 1776460 (comparación) | b224701 | `intel` (node114, 141–143) y `amd` (node220, 223, 225, 253) | 16 corridas piloto (100 cambios, 2 reps); diferencia 0 en Q, ΔQ, estrés, reconstrucciones, nodos, aristas y políticas |
 
 Corridas anteriores a la regla de aceptación (commit `77ade4e`), que se conservan en `crudo/` para comparar
