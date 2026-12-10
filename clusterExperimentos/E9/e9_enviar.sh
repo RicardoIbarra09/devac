@@ -8,7 +8,8 @@
 #   N=2000 MODO_RED=directo bash e9_enviar.sh completo   # lo mismo sin repetidor, para comparar
 #   N=2000 bash e9_enviar.sh desglose                # en que se va el tiempo de cada respuesta con 1x8, 8x1 y 8x8
 # Variables utiles: MODO_RED (repetidor|directo), CONFIGS ("1x1 2x4 ..."), NA (nodos amd), CLIENTES_POR_NODO,
-#   REPS, STEP, TIEMPO, AMD_EXCLUSIVO=0 (comparte los nodos amd: arranca antes, pero hay que revisar atrasos)
+#   REPS, STEP, TIEMPO, AMD_EXCLUSIVO=0 (comparte los nodos amd: arranca antes, pero hay que revisar atrasos),
+#   EXCLUIR=node79,node80 (nodos que no se deben usar; se pasa como --exclude a los dos trabajos)
 set -euo pipefail
 MODO="${1:-piloto}"
 E9_DIR="$HOME/devac/clusterExperimentos/E9"
@@ -35,11 +36,12 @@ export KMAX CLIENTES_POR_NODO="$CLI"
 export RUN="${MODO}_${MODO_RED}_n${N}_$(date +%Y%m%d_%H%M%S)"    # carpeta de resultados y punto de encuentro
 export NCLI=$(( NA * CLI ))
 cd "$E9_DIR"
-J1=$(sbatch --parsable --job-name="e9_${MODO}_intel" --partition=intel --nodes="$NI" --ntasks-per-node=1 \
+EXC=""; [ -n "${EXCLUIR:-}" ] && EXC="--exclude=$EXCLUIR"
+J1=$(sbatch --parsable --job-name="e9_${MODO}_intel" --partition=intel --nodes="$NI" --ntasks-per-node=1 $EXC \
       --exclusive --time="$T" --output="%x_%j.out" --error="%x_%j.err" --export=ALL,ROLE=intel e9_nodo.sbatch)
 EXCL=""; [ "${AMD_EXCLUSIVO:-1}" = "1" ] && EXCL="--exclusive"
-J2=$(sbatch --parsable --job-name="e9_${MODO}_amd" --partition=amd --nodes="$NA" --ntasks-per-node="$CLI" \
+J2=$(sbatch --parsable --job-name="e9_${MODO}_amd" --partition=amd --nodes="$NA" --ntasks-per-node="$CLI" $EXC \
       $EXCL --time="$T" --output="%x_%j.out" --error="%x_%j.err" --export=ALL,ROLE=amd e9_nodo.sbatch)
 echo "corrida $RUN ($MODO_RED): trabajo intel $J1 ($NI nodos: principal + $MMAX x $KMAX copias), trabajo amd $J2 ($NA nodos x $CLI clientes)"
-echo "configuraciones: $CONFIGS"
+echo "configuraciones: $CONFIGS${EXCLUIR:+   (sin los nodos $EXCLUIR)}"
 echo "resultados: \$HOME/devac_resultados/e9/$RUN   (principal.log se llena cuando arrancan los dos)"
