@@ -33,6 +33,8 @@ Un nodo intel (Xeon X5675) tiene 12 núcleos físicos: el repetidor usa uno y la
 - `reparto_local_p50_ms` / `p95`: del momento en que el repetidor recibe un cambio al acuse de su última
   copia (solo modo repetidor).
 - `nodos`, `por_nodo`, `copias`, `modo` en cada renglón.
+- `p50_p95_por_nodo_cliente` en cada escalón (y en el log del primero): si un nodo de clientes va lento.
+- Los CSV se reescriben al terminar cada configuración, así que una corrida cortada conserva lo medido.
 - El resumen muestra, por cliente, el ritmo más alto que pidió sin atrasarse: con eso se decide cuántos
   nodos amd hacen falta para la corrida completa.
 
@@ -48,7 +50,8 @@ python3 resumen_e9.py ~/devac_resultados/e9/<CORRIDA> [<OTRA_CORRIDA> ...]
 ```
 
 Variables: `CONFIGS="1x1 2x4 ..."`, `NA` (nodos amd), `CLIENTES_POR_NODO`, `REPS`, `STEP` (segundos por
-escalón, 30 por defecto), `TIEMPO`, `AMD_EXCLUSIVO=0`. Puertos: principal 5640 (`E8_PORT`), repetidor 5700
+escalón, 30 por defecto), `TIEMPO`, `AMD_EXCLUSIVO=0`, `EXCLUIR=node79` (nodos que no se deben usar),
+`CLIENTES_PART=intel` y `CLIENTES=128` (clientes en nodos intel, 12 por nodo, cuando faltan nodos amd). Puertos: principal 5640 (`E8_PORT`), repetidor 5700
 (`E9_RELAY_PORT`, solo dentro del nodo), copias 5660 + i (`E9_DATA_PORT`).
 
 El piloto usa pocos clientes a propósito: cada uno tiene que pedir mucho, y así se ve hasta qué ritmo aguanta

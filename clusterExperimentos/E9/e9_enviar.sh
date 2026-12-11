@@ -9,7 +9,8 @@
 #   N=2000 bash e9_enviar.sh desglose                # en que se va el tiempo de cada respuesta con 1x8, 8x1 y 8x8
 # Variables utiles: MODO_RED (repetidor|directo), CONFIGS ("1x1 2x4 ..."), NA (nodos amd), CLIENTES_POR_NODO,
 #   REPS, STEP, TIEMPO, AMD_EXCLUSIVO=0 (comparte los nodos amd: arranca antes, pero hay que revisar atrasos),
-#   EXCLUIR=node79,node80 (nodos que no se deben usar; se pasa como --exclude a los dos trabajos)
+#   EXCLUIR=node79,node80 (nodos que no se deben usar; se pasa como --exclude a los dos trabajos),
+#   CLIENTES_PART=intel (clientes en nodos intel, 12 por nodo, en vez de amd), CLIENTES (total de procesos cliente)
 set -euo pipefail
 MODO="${1:-piloto}"
 E9_DIR="$HOME/devac/clusterExperimentos/E9"
@@ -32,16 +33,22 @@ fi
 # nodos de copias = el M mas grande; copias por nodo = el K mas grande
 read -r MMAX KMAX < <(echo "$CONFIGS" | tr ' ' '\n' | awk -Fx '{if($1>m)m=$1; if($2>k)k=$2} END{print m, k}')
 NI=$(( MMAX + 1 ))
-export KMAX CLIENTES_POR_NODO="$CLI"
+export KMAX
 export RUN="${MODO}_${MODO_RED}_n${N}_$(date +%Y%m%d_%H%M%S)"    # carpeta de resultados y punto de encuentro
-export NCLI=$(( NA * CLI ))
+CLIENTES_PART="${CLIENTES_PART:-amd}"
+if [ "$CLIENTES_PART" = "intel" ]; then CLI=$(( CLI > 12 ? 12 : CLI )); fi   # un nodo intel tiene 12 nucleos
+export NCLI="${CLIENTES:-$(( NA * CLI ))}"
+CLI=$(( CLI > NCLI ? NCLI : CLI ))
+export CLIENTES_POR_NODO="$CLI"
 cd "$E9_DIR"
 EXC=""; [ -n "${EXCLUIR:-}" ] && EXC="--exclude=$EXCLUIR"
 J1=$(sbatch --parsable --job-name="e9_${MODO}_intel" --partition=intel --nodes="$NI" --ntasks-per-node=1 $EXC \
       --exclusive --time="$T" --output="%x_%j.out" --error="%x_%j.err" --export=ALL,ROLE=intel e9_nodo.sbatch)
 EXCL=""; [ "${AMD_EXCLUSIVO:-1}" = "1" ] && EXCL="--exclusive"
-J2=$(sbatch --parsable --job-name="e9_${MODO}_amd" --partition=amd --nodes="$NA" --ntasks-per-node="$CLI" $EXC \
-      $EXCL --time="$T" --output="%x_%j.out" --error="%x_%j.err" --export=ALL,ROLE=amd e9_nodo.sbatch)
-echo "corrida $RUN ($MODO_RED): trabajo intel $J1 ($NI nodos: principal + $MMAX x $KMAX copias), trabajo amd $J2 ($NA nodos x $CLI clientes)"
+# los clientes: NCLI procesos, CLI por nodo, en la particion CLIENTES_PART (el script los llama "amd" siempre)
+J2=$(sbatch --parsable --job-name="e9_${MODO}_cli" --partition="$CLIENTES_PART" --ntasks="$NCLI" \
+      --ntasks-per-node="$CLI" $EXC $EXCL --time="$T" --output="%x_%j.out" --error="%x_%j.err" \
+      --export=ALL,ROLE=amd e9_nodo.sbatch)
+echo "corrida $RUN ($MODO_RED): trabajo intel $J1 ($NI nodos: principal + $MMAX x $KMAX copias), clientes $J2 ($NCLI en $CLIENTES_PART, $CLI por nodo)"
 echo "configuraciones: $CONFIGS${EXCLUIR:+   (sin los nodos $EXCLUIR)}"
 echo "resultados: \$HOME/devac_resultados/e9/$RUN   (principal.log se llena cuando arrancan los dos)"

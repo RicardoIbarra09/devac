@@ -278,6 +278,30 @@ def interleave(groups):
     return [g[i] for i in range(max(map(len, groups))) for g in groups if i < len(g)]
 
 
+def by_client_node(clis, res):
+    """p50 y p95 (ms) de las respuestas de los clientes de cada nodo: muestra si un nodo de clientes va lento."""
+    lat = defaultdict(list)
+    for c, r in zip(clis, res):
+        if "lat_ms" in r:
+            lat[c.host].append(r["lat_ms"])
+    out = {}
+    for h, arrs in sorted(lat.items()):
+        v = np.concatenate(arrs)
+        v = v[~np.isnan(v)]
+        out[h] = [e8.pct(v, 50), e8.pct(v, 95)]
+    return out
+
+
+def write_outputs(out_dir, tag, tables):
+    """Escribe los CSV con lo que va hasta ahora (se llama despues de cada configuracion)."""
+    for name, rows in tables:
+        if rows:
+            with open(out_dir / f"{tag}_{name}.csv", "w", newline="", encoding="utf-8") as f:
+                w = csv.DictWriter(f, fieldnames=list(dict.fromkeys(k for r in rows for k in r)), restval="")
+                w.writeheader()
+                w.writerows(rows)
+
+
 def role_primary(args):
     for sub in ("E6", "E5", "E2", "E1"):
         sys.path.insert(0, str(HERE.parent / sub))
@@ -327,6 +351,7 @@ def role_primary(args):
         eps = [p for g in groups for p in g]
         return eps, [p.addr for p in interleave(groups)]
 
+    tag = f"e9_{carga}_n{args.n}_{args.modo}" + ("_desglose" if args.desglose else "")
     base = [Policy.model_validate(p) for p in generate_w4(args.n, seed=args.data_seed, **w4)]
     n_ops = int(args.wrate * args.window)
     steps_rows, change_rows, details, breakdown_rows = [], [], [], []
@@ -341,7 +366,7 @@ def role_primary(args):
         for M, K in configs:
             R = M * K
             cfg = {"modo": args.modo, "nodos": M, "por_nodo": K, "copias": R}
-            tag = f"rep {rep + 1} {M}x{K}"
+            label = f"rep {rep + 1} {M}x{K}"
             eps, addrs = endpoints(M, K)
             t_build = mono()
             ev, mon = new_engine(base, args.theta, rep + 1, math.inf)
@@ -351,7 +376,7 @@ def role_primary(args):
             for p in eps:
                 e8.send_msg(p.sock, snap)
             ready = [e8.recv_msg(p.sock) for p in eps]
-            log(f"{tag}: motor armado en {t_build:.1f} s; foto enviada y {R} copias listas en {mono() - t0:.1f} s "
+            log(f"{label}: motor armado en {t_build:.1f} s; foto enviada y {R} copias listas en {mono() - t0:.1f} s "
                 f"(lo mas lento de un armado: {max(r[1] for r in ready)} s)")
 
             if args.desglose:
@@ -370,7 +395,7 @@ def role_primary(args):
                 res, _ = e8.run_load(clis, addrs, phase_id, rate, args.step, args.step_warmup, len(reqs), args.grace)
                 m, fails = e8.merge(res)
                 if fails:
-                    log(f"{tag} escalon {s + 1}: FALLO {fails[:2]}")
+                    log(f"{label} escalon {s + 1}: FALLO {fails[:2]}")
                     break
                 j = e8.judge(m, D[:1], args.step - args.step_warmup)
                 if base_p95 is None:
@@ -379,12 +404,17 @@ def role_primary(args):
                 saturado = (razon > args.sat_factor) or (j["sin_respuesta_pct"] + 100.0 * j["errores"] /
                                                          max(j["solicitudes"], 1) > 1.0)
                 cliente_lento = j["atraso_cliente_p99_ms"] > args.client_lag_ms
+                per_node = by_client_node(clis, res)
                 steps_rows.append({"carga": carga, "n": args.n, "rep": rep, **cfg, "escalon": s + 1,
                                    "tipo": "afinar" if refining else "subir", "ritmo_pedido_por_s": round(rate, 1),
                                    **j, "razon_p95_vs_primero": razon, "saturado": saturado,
-                                   "cliente_atrasado": cliente_lento})
-                log(f"{tag} escalon {s + 1}{' (afinar)' if refining else ''}: pedido {rate:.0f}/s, respondidas "
-                    f"{j['respondidas_por_s']}/s, p95 {j['p95_ms']} ms (x{razon}), sin respuesta "
+                                   "cliente_atrasado": cliente_lento,
+                                   "p50_p95_por_nodo_cliente": json.dumps(per_node)})
+                if s == 0:
+                    log(f"{label} escalon 1, p50/p95 ms por nodo de clientes: "
+                        + ", ".join(f"{h} {v[0]}/{v[1]}" for h, v in per_node.items()))
+                log(f"{label} escalon {s + 1}{' (afinar)' if refining else ''}: pedido {rate:.0f}/s, respondidas "
+                    f"{j['respondidas_por_s']}/s, p50 {j['p50_ms']} p95 {j['p95_ms']} p99 {j['p99_ms']} ms (x{razon}), sin respuesta "
                     f"{j['sin_respuesta_pct']}%, inconsistentes {j['inconsistentes']}, atraso cliente p99 "
                     f"{j['atraso_cliente_p99_ms']} ms{' SATURADO' if saturado else ''}"
                     f"{' (OJO: clientes atrasados)' if cliente_lento else ''}")
@@ -409,7 +439,7 @@ def role_primary(args):
                         break
                 rate = math.sqrt(ok_rate * sat_rate)
             capacity = best
-            log(f"{tag}: capacidad {capacity}/s (aguanto {ok_rate and round(ok_rate)}/s, "
+            log(f"{label}: capacidad {capacity}/s (aguanto {ok_rate and round(ok_rate)}/s, "
                 f"se saturo en {sat_rate and round(sat_rate)}/s)")
 
             # ---------------- fase B: carga fija con cambios y un reacomodo
@@ -484,7 +514,7 @@ def role_primary(args):
                 th.join()
             m, fails = e8.merge(res)
             if fails:
-                log(f"{tag} fase B: FALLO {fails[:2]}")
+                log(f"{label} fase B: FALLO {fails[:2]}")
                 continue
             n_pub, n_eps = len(pub), len(eps)
             j = e8.judge(m, D, b_dur - args.b_warmup)
@@ -530,26 +560,21 @@ def role_primary(args):
                    "errores_copias": sum(r_err.values()), "errores_principal": sum(w_err.values())}
             change_rows.append(row)
             details.append({"rep": rep, **cfg, "errores_copias": dict(r_err), "errores_principal": dict(w_err)})
-            log(f"{tag} fase B: {j['respondidas_por_s']}/s a {b_rate:.0f}/s pedidas; p95 "
+            log(f"{label} fase B: {j['respondidas_por_s']}/s a {b_rate:.0f}/s pedidas; p95 "
                 f"{row['p95_antes_reacomodo_ms']} -> {row['p95_durante_reacomodo_ms']} (reacomodo) -> "
                 f"{row['p95_despues_reacomodo_ms']} ms; ventana p95 {row['ventana_p95_ms']} ms, max "
                 f"{row['ventana_max_ms']} ms; reparto local p50 {row['reparto_local_p50_ms']} ms; reacomodo "
                 f"{row['reacomodo_principal_s']} s en el principal, {row['reacomodo_hasta_ultima_copia_s']} s hasta "
                 f"la ultima copia; inconsistentes {j['inconsistentes']}; final ok {row['final_ok_min_pct']}% "
                 f"({len(finals)} copias); errores {row['errores_copias']}/{row['errores_principal']}")
+            write_outputs(out_dir, tag, (("escalones", steps_rows), ("cambios", change_rows)))
 
     for p in nodes_all + [p for v in copies_by_host.values() for p in v] + clis:
         try:
             e8.send_msg(p.sock, ("salir",))
         except OSError:
             pass
-    tag = f"e9_{carga}_n{args.n}_{args.modo}" + ("_desglose" if args.desglose else "")
-    for name, rows in (("escalones", steps_rows), ("cambios", change_rows), ("desglose", breakdown_rows)):
-        if rows:
-            with open(out_dir / f"{tag}_{name}.csv", "w", newline="", encoding="utf-8") as f:
-                w = csv.DictWriter(f, fieldnames=list(dict.fromkeys(k for r in rows for k in r)), restval="")
-                w.writeheader()
-                w.writerows(rows)
+    write_outputs(out_dir, tag, (("escalones", steps_rows), ("cambios", change_rows), ("desglose", breakdown_rows)))
     meta = {
         "experimento": "E9", "modo": args.modo, "carga": carga, "n_eventos": args.n, "repeticiones": args.reps,
         "configuraciones": args.configs, "clientes": args.clients, "operacion": args.op,
