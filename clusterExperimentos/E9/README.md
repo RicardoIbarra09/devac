@@ -16,7 +16,12 @@ fase B con cambios y un reacomodo, oráculo, desglose) son los de E8; E9 agrega:
 | `repetidor` (por defecto) | el principal manda cada cambio una vez a cada nodo; el repetidor lo reparte a sus K copias dentro del nodo y contesta con un solo acuse cuando todas lo aplicaron | M acuses |
 | `directo` | cada copia está conectada al principal, como en E8; el principal manda cada cambio a las M × K copias | M × K acuses |
 
-En los dos modos los clientes le piden directo a cada copia, por turnos entre las M × K, alternando nodos.
+En los dos modos los clientes le piden directo a cada copia. A diferencia de E8 (donde cada cliente hablaba
+con todas las copias), cada copia recibe solicitudes de solo 8 clientes (`--clientes-por-copia`): en cada
+configuración se usan min(clientes, 8 × copias) clientes, repartidos entre los nodos de clientes. Motivo:
+con 128 clientes conectados a una sola copia, el p95 con carga baja subía de ~2 ms a ~10 ms (prueba del
+10 de diciembre: 8 contra 128 clientes con 1×1, la misma capacidad pero distinta base), y la regla de
+saturación (p95 > 10 × el primer escalón) se volvía demasiado permisiva.
 Comparar los dos modos contesta si el repetidor acorta el tiempo para que un cambio llegue a todas.
 
 Diferencia con E7: aquí cada copia es un proceso aparte que arma su propia copia de DEvAC (como en E8),

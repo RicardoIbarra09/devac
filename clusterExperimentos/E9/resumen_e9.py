@@ -93,14 +93,15 @@ def clients_table(esc, ncli):
         c = ncli.get((modo, n))
         if not c:
             continue
-        per = [(num(s["ritmo_pedido_por_s"]) / c, s.get("cliente_atrasado") == "True") for s in rr
-               if num(s["ritmo_pedido_por_s"])]
+        # desde que E9 usa solo algunos clientes por configuracion, cada escalon dice cuantos pidieron
+        per = [(num(s["ritmo_pedido_por_s"]) / (num(s.get("clientes_activos")) or c), s.get("cliente_atrasado") == "True")
+               for s in rr if num(s["ritmo_pedido_por_s"])]
         ok = [p for p, late in per if not late]
         bad = [p for p, late in per if late]
         out.append([modo, n, c, fmt(max(ok)) if ok else "-", fmt(min(bad)) if bad else "nunca",
                     sum(1 for _, late in per if late), len(per)])
     print("0) Clientes: solicitudes por segundo que pidio cada proceso cliente")
-    table(["modo", "politicas", "clientes", "mas alto sin atraso", "mas bajo con atraso", "escalones atrasados",
+    table(["modo", "politicas", "clientes (total)", "mas alto sin atraso", "mas bajo con atraso", "escalones atrasados",
            "escalones"], out)
     print("   para M x K copias hacen falta unos (capacidad esperada) / (mas alto sin atraso) clientes; un nodo amd\n"
           "   aguanta ~32 procesos cliente\n")
